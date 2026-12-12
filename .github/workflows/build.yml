@@ -25,6 +25,19 @@ jobs:
           fi
           ls -la jni/Android.mk jni/Application.mk
 
+      - name: Библиотека для старого clang
+        run: |
+          # clang из NDK r17c собран под libtinfo.so.5, в Ubuntu 22.04 её нет
+          sudo apt-get update -qq
+          if ! sudo apt-get install -y libtinfo5 2>/dev/null; then
+            echo "пакета нет, делаю ссылку на шестую версию"
+            T=$(ls /lib/x86_64-linux-gnu/libtinfo.so.6* 2>/dev/null | head -1)
+            test -n "$T"
+            sudo ln -sf "$T" /lib/x86_64-linux-gnu/libtinfo.so.5
+            sudo ldconfig
+          fi
+          ldconfig -p | grep libtinfo
+
       - name: NDK r17c
         run: |
           curl -sSL -o ndk.zip https://dl.google.com/android/repository/android-ndk-r17c-linux-x86_64.zip
@@ -32,14 +45,17 @@ jobs:
           echo "NDK=$PWD/android-ndk-r17c" >> $GITHUB_ENV
 
       - name: Сборка
+        shell: bash
         run: |
+          set -o pipefail
           "$NDK/ndk-build" -j$(nproc) \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=jni/Android.mk \
             NDK_APPLICATION_MK=jni/Application.mk \
             2>&1 | tee build.log
           echo "--- результат:"
-          ls -la libs/armeabi-v7a/ || true
+          ls -la libs/armeabi-v7a/
+          test -f libs/armeabi-v7a/libsamp.so
 
       - name: Готовый libsamp.so
         if: always()
