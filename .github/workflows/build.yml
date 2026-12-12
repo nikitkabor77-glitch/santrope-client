@@ -57,6 +57,29 @@ jobs:
           ls -la libs/armeabi-v7a/
           test -f libs/armeabi-v7a/libsamp.so
 
+      - name: Готовый APK (если в релизе лежит base.apk)
+        shell: bash
+        run: |
+          set -e
+          if ! curl -sfSL -o base.apk "https://github.com/${GITHUB_REPOSITORY}/releases/download/src/base.apk"; then
+            echo "base.apk в релизе нет - собран только libsamp.so"
+            exit 0
+          fi
+          rm -rf repack && mkdir repack && cd repack
+          unzip -qo ../base.apk
+          rm -rf META-INF                     # прежняя подпись больше не годится
+          cp ../libs/armeabi-v7a/libsamp.so lib/armeabi-v7a/libsamp.so
+          zip -qr ../unsigned.apk . -x '.*'
+          cd ..
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          keytool -genkeypair -v -keystore ks.jks -storepass santrope -keypass santrope \
+            -alias key -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=santrope" >/dev/null
+          "$BT/zipalign" -p -f 4 unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks ks.jks --ks-pass pass:santrope --key-pass pass:santrope \
+            --out client.apk aligned.apk
+          "$BT/apksigner" verify client.apk && echo "подпись в порядке"
+          ls -la client.apk
+
       - name: Готовый libsamp.so
         if: always()
         uses: actions/upload-artifact@v4
@@ -64,5 +87,6 @@ jobs:
           name: libsamp
           path: |
             libs/armeabi-v7a/libsamp.so
+            client.apk
             build.log
           if-no-files-found: warn
