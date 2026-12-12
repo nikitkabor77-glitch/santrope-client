@@ -68,6 +68,8 @@ jobs:
           rm -rf repack && mkdir repack && cd repack
           unzip -qo ../base.apk
           rm -rf META-INF                     # прежняя подпись больше не годится
+          # Android 15 не ставит приложения с targetSdkVersion ниже 24, у клиента 21
+          python3 ../tools/fix_manifest.py AndroidManifest.xml 24
           cp ../libs/armeabi-v7a/libsamp.so lib/armeabi-v7a/libsamp.so
           zip -qr ../unsigned.apk . -x '.*'
           cd ..
