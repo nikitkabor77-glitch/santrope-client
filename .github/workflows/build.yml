@@ -1,0 +1,52 @@
+name: build-libsamp
+
+# Собирает libsamp.so (мобильный клиент SA-MP) старым NDK r17c:
+# в Application.mk стоит gnustl_static, а его выбросили начиная с NDK r18.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Код из репозитория
+        uses: actions/checkout@v4
+
+      - name: Исходники из релиза (если их нет в репозитории)
+        run: |
+          if [ ! -f jni/Android.mk ]; then
+            echo "Беру исходники из релиза src"
+            curl -sSL -o src.zip \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/src/jni_src.zip"
+            unzip -q src.zip
+          fi
+          ls -la jni/Android.mk jni/Application.mk
+
+      - name: NDK r17c
+        run: |
+          curl -sSL -o ndk.zip https://dl.google.com/android/repository/android-ndk-r17c-linux-x86_64.zip
+          unzip -q ndk.zip
+          echo "NDK=$PWD/android-ndk-r17c" >> $GITHUB_ENV
+
+      - name: Сборка
+        run: |
+          "$NDK/ndk-build" -j$(nproc) \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=jni/Android.mk \
+            NDK_APPLICATION_MK=jni/Application.mk \
+            2>&1 | tee build.log
+          echo "--- результат:"
+          ls -la libs/armeabi-v7a/ || true
+
+      - name: Готовый libsamp.so
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libsamp
+          path: |
+            libs/armeabi-v7a/libsamp.so
+            build.log
+          if-no-files-found: warn
